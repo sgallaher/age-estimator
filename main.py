@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-age_estimator.py - Take a photo with your webcam and estimate your age.
+age_estimator.py - Estimate age from a webcam photo or an image file.
 
 Setup:
     pip install deepface tf-keras opencv-python
@@ -8,13 +8,14 @@ Setup:
 Usage:
     python age_estimator.py
     python age_estimator.py --camera 1 --output my_photo.jpg
+    python age_estimator.py --input photo.jpg
 
 Controls (in the preview window):
     SPACE   take the picture
     Q / ESC quit
 
-Everything runs locally. The first run downloads the model weights
-(a few hundred MB), so it will be slow once.
+The first run downloads the model weights (a few hundred MB), so it will be
+slow once.
 """
 
 import argparse
@@ -27,9 +28,11 @@ WINDOW_NAME = "Age Estimator"
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Estimate your age from a webcam photo.")
+    parser = argparse.ArgumentParser(description="Estimate age from a photo or webcam.")
     parser.add_argument("--camera", type=int, default=0,
                         help="Camera index (default: 0). Try 1 if you have several cameras.")
+    parser.add_argument("--input", type=Path,
+                        help="Image file to analyze instead of opening a webcam.")
     parser.add_argument("--output", type=Path, default=Path("capture.jpg"),
                         help="Where to save the captured photo (default: capture.jpg).")
     parser.add_argument("--detector", default="opencv",
@@ -99,12 +102,17 @@ def annotate(frame, results):
 
 def main():
     args = parse_args()
-    cap = open_camera(args.camera)
 
-    try:
-        frame = capture_photo(cap)
-    finally:
-        cap.release()
+    if args.input:
+        frame = cv2.imread(str(args.input))
+        if frame is None:
+            sys.exit(f"Could not read image {args.input}. Check that it exists and is a supported image.")
+    else:
+        cap = open_camera(args.camera)
+        try:
+            frame = capture_photo(cap)
+        finally:
+            cap.release()
 
     if frame is None:
         cv2.destroyAllWindows()
@@ -118,10 +126,12 @@ def main():
     try:
         results = estimate_age(frame, args.detector)
     except ValueError:
-        cv2.destroyAllWindows()
+        if not args.input:
+            cv2.destroyAllWindows()
         sys.exit("No face detected. Try better lighting and face the camera directly.")
     except Exception as exc:  # model download problems, missing packages, etc.
-        cv2.destroyAllWindows()
+        if not args.input:
+            cv2.destroyAllWindows()
         sys.exit(f"Age estimation failed: {exc}")
 
     for i, face in enumerate(results, start=1):
@@ -133,10 +143,11 @@ def main():
     cv2.imwrite(str(out_annotated), annotated)
     print(f"Saved annotated photo to {out_annotated}")
 
-    cv2.imshow(WINDOW_NAME, annotated)
-    print("Press any key in the image window to close.")
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
+    if not args.input:
+        cv2.imshow(WINDOW_NAME, annotated)
+        print("Press any key in the image window to close.")
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":
